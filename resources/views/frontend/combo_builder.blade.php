@@ -273,7 +273,7 @@
                             <div class="qw-card-body p-2 p-sm-3 d-flex flex-column flex-grow-1">
                                 <div class="d-flex align-items-center justify-content-between gap-1 mb-1.5">
                                     <h6 class="qw-product-title mb-0 flex-grow-1 min-w-0" title="{{ $product->name }}"><a href="{{ route('product.detail', $product->slug) }}" class="text-dark fw-bold text-truncate d-block text-decoration-none">{{ Str::limit($product->name, 22, '...') }}</a></h6>
-                                    <a href="{{ route('product.detail', $product->slug) }}" class="btn btn-link p-0 border-0 d-flex align-items-center justify-content-center flex-shrink-0 text-warning" style="width:20px;height:20px;text-decoration:none" aria-label="View product details"><i class="fa-solid fa-circle-info" style="font-size:.88rem"></i></a>
+                                    <a href="{{ route('product.detail', $product->slug) }}" class="btn btn-link p-0 border-0 d-flex align-items-center justify-content-center flex-shrink-0 text-warning" style="width:20px;height:20px;text-decoration:none" aria-label="View product details"><i class="fa-solid fa-eye" style="font-size:.88rem"></i></a>
                                 </div>
                                 <div class="mt-auto d-flex align-items-baseline justify-content-between gap-1.5 mb-1.5">
                                     <span class="qw-product-price">&#8377;{{ $product->final_price == floor($product->final_price) ? number_format($product->final_price, 0) : number_format($product->final_price, 2) }}</span>

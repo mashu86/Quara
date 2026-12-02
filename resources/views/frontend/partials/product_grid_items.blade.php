@@ -61,7 +61,7 @@
                     <button type="button" onclick="event.stopPropagation(); event.preventDefault();" data-bs-toggle="modal" data-bs-target="#collectionProductInfo{{ $product->id }}"
                             class="btn btn-link p-0 border-0 d-flex align-items-center justify-content-center flex-shrink-0 text-warning"
                             style="width: 20px; height: 20px; text-decoration: none;" title="View product details" aria-label="View {{ $product->name }} details">
-                        <i class="fa-solid fa-circle-info" style="font-size: 0.88rem;"></i>
+                        <i class="fa-solid fa-eye" style="font-size: 0.88rem;"></i>
                     </button>
                 </div>
                 @if($product->product_code)

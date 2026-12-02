@@ -274,15 +274,9 @@ class OfferSaleController extends Controller
 
             Setting::set('offer_store_enabled', '1', 'offers');
 
-            // Multiple combo categories may be active together. Keep the existing
-            // single-active-discount behavior; product assignments remain exclusive.
+            // Any number of combo and discount categories may be active together;
+            // product assignments remain exclusive (one offer per product).
             $enable = !$isActive;
-            if ($requestedCategory->offer_type !== 'combo') {
-                Category::where('is_offer_category', true)
-                    ->where('offer_type', $requestedCategory->offer_type)
-                    ->where('id', '!=', $requestedCategory->id)
-                    ->update(['is_active_offer' => false, 'status' => 'inactive']);
-            }
             $requestedCategory->update(['is_active_offer' => $enable, 'status' => $enable ? 'active' : 'inactive']);
         });
         // The bulk updates above switch other offers off without model events; reprice them all.

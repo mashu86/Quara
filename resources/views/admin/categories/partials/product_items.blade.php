@@ -7,8 +7,8 @@
         $availabilityColor = $isSoldOut ? '#dc3545' : ($isBooked ? '#fd7e14' : '#198754');
     @endphp
     <div class="list-group-item px-0 py-3 d-flex align-items-center gap-3 category-product-row" draggable="true" data-product-id="{{ $product->id }}" data-product-name="{{ $product->name }}" data-url="{{ route($side === 'inside' ? 'admin.categories.products.detach' : 'admin.categories.products.attach', [$category, $product]) }}" data-method="{{ $side === 'inside' ? 'DELETE' : 'POST' }}" style="cursor:grab">
-        <img src="{{ $product->primary_image_url }}" alt="" class="rounded-3 border" style="width:56px;height:68px;object-fit:cover" loading="lazy">
-        <div class="flex-grow-1 min-w-0">
+        <img src="{{ $product->primary_image_url }}" alt="" class="rounded-3 border cp-thumb" style="width:56px;height:68px;object-fit:cover;flex-shrink:0" loading="lazy">
+        <div class="flex-grow-1 cp-info" style="min-width:0">
             <div class="fw-semibold text-truncate">{{ $product->name }}</div>
             <div class="small text-muted">₹{{ number_format($product->final_price, 2) }} · Stock: {{ $product->total_stock }}</div>
         </div>

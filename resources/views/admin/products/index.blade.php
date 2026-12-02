@@ -232,6 +232,17 @@
         + (request()->filled('status') ? 1 : 0)
         + (request()->filled('stock_status') ? 1 : 0)
         + (request()->filled('sort') && request()->sort !== 'newest' ? 1 : 0);
+    $categoryFilterOptions = $categories->mapWithKeys(fn ($cat) => [
+        $cat->id => ($cat->is_offer_category || $cat->is_combo_offer) ? '👑 ' . $cat->name . ' (Offer Category)' : $cat->name,
+    ])->all();
+    $statusFilterOptions = ['active' => 'Active', 'inactive' => 'Inactive'];
+    $stockFilterOptions = [
+        'in_stock' => 'Available (In Stock)',
+        'reserved' => '🔒 Booked Products',
+        'out_of_stock' => 'Sold Out',
+        'return_to_stock' => 'Returned to Stock',
+        'do_not_restock' => 'Frozen Stock',
+    ];
 @endphp
 
 <!-- Header Row -->
@@ -269,27 +280,13 @@
     <div class="card-body py-3">
         <form action="{{ route('admin.products.index') }}" method="GET" class="row g-2 align-items-center">
             <div class="col-lg-3">
-                <input type="text" name="search" class="form-control rounded-3" placeholder="Search product name..." value="{{ request()->search }}">
+                <input type="text" name="search" class="form-control rounded-3" placeholder="Search name or product code..." value="{{ request()->search }}">
             </div>
             <div class="col-lg-2">
-                <select name="category_id" class="form-select rounded-3">
-                    <option value="">All Categories</option>
-                            @foreach($categories as $cat)
-                                <option value="{{ $cat->id }}" {{ request()->category_id == $cat->id ? 'selected' : '' }}>
-                                    {{ ($cat->is_offer_category || $cat->is_combo_offer) ? '👑 ' . $cat->name . ' (Offer Category)' : $cat->name }}
-                                </option>
-                            @endforeach
-                </select>
+                @include('admin.products.partials.multi_select', ['name' => 'category_id', 'options' => $categoryFilterOptions, 'allLabel' => 'All Categories'])
             </div>
             <div class="col-lg-2">
-                <select name="stock_status" class="form-select rounded-3">
-                    <option value="">All Products</option>
-                    <option value="in_stock" {{ request()->stock_status === 'in_stock' ? 'selected' : '' }}>Available (In Stock)</option>
-                    <option value="reserved" {{ request()->stock_status === 'reserved' ? 'selected' : '' }}>🔒 Booked Products</option>
-                    <option value="out_of_stock" {{ request()->stock_status === 'out_of_stock' ? 'selected' : '' }}>Sold Out</option>
-                    <option value="return_to_stock" {{ request()->stock_status === 'return_to_stock' ? 'selected' : '' }}>Returned to Stock</option>
-                    <option value="do_not_restock" {{ request()->stock_status === 'do_not_restock' ? 'selected' : '' }}>Frozen Stock</option>
-                </select>
+                @include('admin.products.partials.multi_select', ['name' => 'stock_status', 'options' => $stockFilterOptions, 'allLabel' => 'All Products'])
             </div>
             <div class="col-lg-2">
                 <select name="sort" class="form-select rounded-3">
@@ -329,37 +326,19 @@
                 <div class="modal-body p-3.5">
                     <div class="mb-3">
                         <label class="form-label fw-semibold text-dark small">Search Name / Keyword</label>
-                        <input type="text" name="search" class="form-control rounded-3" placeholder="Search product name..." value="{{ request()->search }}">
+                        <input type="text" name="search" class="form-control rounded-3" placeholder="Search name or product code..." value="{{ request()->search }}">
                     </div>
                     <div class="mb-3">
                         <label class="form-label fw-semibold text-dark small">Category</label>
-                        <select name="category_id" class="form-select rounded-3">
-                            <option value="">All Categories</option>
-                            @foreach($categories as $cat)
-                                <option value="{{ $cat->id }}" {{ request()->category_id == $cat->id ? 'selected' : '' }}>
-                                    {{ ($cat->is_offer_category || $cat->is_combo_offer) ? '👑 ' . $cat->name . ' (Offer Category)' : $cat->name }}
-                                </option>
-                            @endforeach
-                        </select>
+                        @include('admin.products.partials.multi_select', ['name' => 'category_id', 'options' => $categoryFilterOptions, 'allLabel' => 'All Categories'])
                     </div>
                     <div class="mb-3">
                         <label class="form-label fw-semibold text-dark small">Status</label>
-                        <select name="status" class="form-select rounded-3">
-                            <option value="">All Statuses</option>
-                            <option value="active" {{ request()->status === 'active' ? 'selected' : '' }}>Active</option>
-                            <option value="inactive" {{ request()->status === 'inactive' ? 'selected' : '' }}>Inactive</option>
-                        </select>
+                        @include('admin.products.partials.multi_select', ['name' => 'status', 'options' => $statusFilterOptions, 'allLabel' => 'All Statuses'])
                     </div>
                     <div class="mb-3">
                         <label class="form-label fw-semibold text-dark small">Stock Availability</label>
-                        <select name="stock_status" class="form-select rounded-3">
-                            <option value="">All Products</option>
-                            <option value="in_stock" {{ request()->stock_status === 'in_stock' ? 'selected' : '' }}>Available (In Stock)</option>
-                            <option value="reserved" {{ request()->stock_status === 'reserved' ? 'selected' : '' }}>🔒 Booked Products</option>
-                            <option value="out_of_stock" {{ request()->stock_status === 'out_of_stock' ? 'selected' : '' }}>Sold Out</option>
-                            <option value="return_to_stock" {{ request()->stock_status === 'return_to_stock' ? 'selected' : '' }}>Returned to Stock</option>
-                            <option value="do_not_restock" {{ request()->stock_status === 'do_not_restock' ? 'selected' : '' }}>Frozen Stock</option>
-                        </select>
+                        @include('admin.products.partials.multi_select', ['name' => 'stock_status', 'options' => $stockFilterOptions, 'allLabel' => 'All Products'])
                     </div>
                     <div class="mb-3">
                         <label class="form-label fw-semibold text-dark small">Sort By</label>

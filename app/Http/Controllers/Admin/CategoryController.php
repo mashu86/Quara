@@ -257,7 +257,7 @@ class CategoryController extends Controller
             'side_search' => ['nullable', 'string', 'max:100'],
         ]);
 
-        $filter = $validated['filter'] ?? 'all';
+        $filter = $validated['filter'] ?? 'available';
         $side = $validated['side'] ?? null;
         $isAjax = $request->boolean('ajax');
         $baseQuery = Product::query()->where('products.status', 'active')

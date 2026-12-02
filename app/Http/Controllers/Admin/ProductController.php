@@ -45,21 +45,27 @@ class ProductController extends Controller
         $query = Product::with(['category', 'categories', 'sizes', 'images', 'bookings' => fn ($q) => $q->whereIn('status', ['active', 'partially_sold'])]);
 
         if ($request->filled('search')) {
-            $query->where('name', 'LIKE', '%' . $request->search . '%');
+            $search = '%' . trim((string) $request->search) . '%';
+            $query->where(fn ($q) => $q->where('name', 'LIKE', $search)
+                ->orWhere('product_code', 'LIKE', $search));
         }
 
-        if ($request->filled('category_id')) {
-            $catId = $request->category_id;
-            $query->where(function ($q) use ($catId) {
-                $q->where('category_id', $catId)
-                  ->orWhereHas('categories', function ($cq) use ($catId) {
-                      $cq->where('categories.id', $catId);
-                  });
+        // Category, status and stock filters accept multiple values (OR within each filter).
+        $multi = fn (string $key) => collect((array) $request->input($key, []))
+            ->map(fn ($v) => trim((string) $v))->filter(fn ($v) => $v !== '')->unique()->values()->all();
+        $categoryIds = $multi('category_id');
+        $statuses = array_values(array_intersect($multi('status'), ['active', 'inactive']));
+        $stockStatuses = array_values(array_intersect($multi('stock_status'), ['in_stock', 'out_of_stock', 'reserved', 'return_to_stock', 'do_not_restock']));
+
+        if ($categoryIds) {
+            $query->where(function ($q) use ($categoryIds) {
+                $q->whereIn('category_id', $categoryIds)
+                  ->orWhereHas('categories', fn ($cq) => $cq->whereIn('categories.id', $categoryIds));
             });
         }
 
-        if ($request->filled('status')) {
-            $query->where('status', $request->status);
+        if ($statuses) {
+            $query->whereIn('status', $statuses);
         }
 
         // Same rule as ProductSize::availableStockForOrder(): stock minus reserved units and open size bookings.
@@ -73,12 +79,13 @@ class ProductController extends Controller
             $q->whereIn('status', ['active', 'partially_sold'])->whereColumn('quantity', '>', 'sold_quantity');
         };
 
-        if ($request->filled('stock_status')) {
-            if ($request->stock_status === 'in_stock') {
+        if ($stockStatuses) $query->where(function ($any) use ($stockStatuses, $sizeHasAvailableStock, $hasOpenSizeBooking) {
+          foreach ($stockStatuses as $stockStatus) $any->orWhere(function ($query) use ($stockStatus, $sizeHasAvailableStock, $hasOpenSizeBooking) {
+            if ($stockStatus === 'in_stock') {
                 $query->where('is_out_of_stock', false)
                     ->whereHas('sizes', $sizeHasAvailableStock);
-            } elseif ($request->stock_status === 'out_of_stock') {
-                $query->where(function ($q) use ($sizeHasAvailableStock) {
+            } elseif ($stockStatus === 'out_of_stock') {
+                $query->where(function ($q) use ($sizeHasAvailableStock, $hasOpenSizeBooking) {
                     $q->where(function ($soldOut) use ($sizeHasAvailableStock) {
                         $soldOut->where('is_out_of_stock', true)
                             ->orWhereDoesntHave('sizes', $sizeHasAvailableStock);
@@ -90,7 +97,7 @@ class ProductController extends Controller
                             ->orWhere('booking_type', '<>', 'business_whatsapp');
                     })->whereDoesntHave('bookings', $hasOpenSizeBooking);
                 });
-            } elseif ($request->stock_status === 'reserved') {
+            } elseif ($stockStatus === 'reserved') {
                 $query->where(function ($reserved) use ($hasOpenSizeBooking) {
                     $reserved->where('is_out_of_stock', true)->where(function ($booked) {
                         $booked->where(function ($byCustomer) {
@@ -98,13 +105,14 @@ class ProductController extends Controller
                         })->orWhere('booking_type', 'business_whatsapp');
                     })->orWhereHas('bookings', $hasOpenSizeBooking);
                 });
-            } elseif (in_array($request->stock_status, ['return_to_stock', 'do_not_restock'], true)) {
-                $query->whereHas('orderItems', function ($itemQuery) use ($request) {
+            } else {
+                $query->whereHas('orderItems', function ($itemQuery) use ($stockStatus) {
                     $itemQuery->where('item_status', 'returned')
-                        ->where('inventory_condition', $request->stock_status);
+                        ->where('inventory_condition', $stockStatus);
                 });
             }
-        }
+          });
+        });
 
         $sort = $request->get('sort', 'newest');
         if ($sort === 'oldest') {

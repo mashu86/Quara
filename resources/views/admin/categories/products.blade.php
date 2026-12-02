@@ -3,6 +3,28 @@
 @section('title', $category->name . ' Products - ' . $siteName . ' Admin')
 
 @section('content')
+<style>
+    .category-products-page { max-width: 100%; overflow-x: hidden; }
+    .category-products-page .category-product-row .product-category-action { flex-shrink: 0; }
+    @media (max-width: 767.98px) {
+        .category-products-page { font-size: .8rem; }
+        .category-products-page h4 { font-size: 1rem; }
+        .category-products-page h5 { font-size: .9rem; }
+        .category-products-page .form-label,
+        .category-products-page .form-select,
+        .category-products-page .form-control,
+        .category-products-page .btn { font-size: .78rem; }
+        .category-products-page .card-body,
+        .category-products-page .card-header { padding-left: .75rem !important; padding-right: .75rem !important; }
+        .category-products-page .category-product-row { gap: .5rem !important; padding-top: .5rem !important; padding-bottom: .5rem !important; }
+        .category-products-page .cp-thumb { width: 40px !important; height: 48px !important; }
+        .category-products-page .cp-info .fw-semibold { font-size: .8rem; }
+        .category-products-page .cp-info .small { font-size: .7rem; }
+        .category-products-page .product-category-action { width: 30px !important; height: 30px !important; padding: 0; font-size: .75rem; }
+        .category-products-page .product-items-scroll { max-height: 60vh !important; }
+    }
+</style>
+<div class="category-products-page">
 <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-4">
     <div>
         <a href="{{ route('admin.categories.index') }}" class="text-decoration-none small text-muted"><i class="fa-solid fa-arrow-left me-1"></i> Categories</a>
@@ -64,6 +86,7 @@
             </section>
         </div>
     @endforeach
+</div>
 </div>
 
 <script>
@@ -254,22 +277,25 @@ document.addEventListener('DOMContentLoaded', () => {
         }
     };
 
-    if ('IntersectionObserver' in window) {
-        document.querySelectorAll('.product-list').forEach(list => {
-            const sentinel = list.querySelector('.product-load-sentinel');
-            if (!sentinel) return;
-            const observer = new IntersectionObserver(entries => entries.forEach(entry => {
-                if (entry.isIntersecting) loadMore(list);
-            }), { root: list.querySelector('.product-items-scroll'), rootMargin: '180px' });
-            observer.observe(sentinel);
-        });
-    } else {
-        document.querySelectorAll('.product-items-scroll').forEach(scroller => scroller.addEventListener('scroll', () => {
-            const list = scroller.closest('.product-list');
-            const sentinel = list.querySelector('.product-load-sentinel');
-            if (sentinel && scroller.scrollTop + scroller.clientHeight >= scroller.scrollHeight - 180) loadMore(list);
-        }));
-    }
+    // The sentinel sits below the inner scroll box, so watch the box's own scroll
+    // position (works on touch devices) and also the page viewport as a fallback.
+    const maybeLoad = (list) => {
+        const scroller = list.querySelector('.product-items-scroll');
+        if (!scroller) return;
+        const nearInnerEnd = scroller.scrollTop + scroller.clientHeight >= scroller.scrollHeight - 200;
+        const notScrollable = scroller.scrollHeight <= scroller.clientHeight + 4;
+        if (nearInnerEnd || notScrollable) loadMore(list);
+    };
+    document.querySelectorAll('.product-list').forEach(list => {
+        const scroller = list.querySelector('.product-items-scroll');
+        if (scroller) scroller.addEventListener('scroll', () => maybeLoad(list), { passive: true });
+        const sentinel = list.querySelector('.product-load-sentinel');
+        if (sentinel && 'IntersectionObserver' in window) {
+            new IntersectionObserver(entries => entries.forEach(entry => {
+                if (entry.isIntersecting) maybeLoad(list);
+            }), { rootMargin: '200px' }).observe(sentinel);
+        }
+    });
 });
 </script>
 @endsection

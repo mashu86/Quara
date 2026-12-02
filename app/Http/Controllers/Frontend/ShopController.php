@@ -17,6 +17,10 @@ class ShopController extends Controller
         if ($code === '') {
             return response()->json(['message' => 'Please enter a product code.'], 422);
         }
+        // Customers may type only the number ("1687" finds PR1687).
+        if (ctype_digit($code)) {
+            $code = 'PR' . $code;
+        }
 
         $product = Product::active()->with('images')->where('product_code', $code)->first();
 

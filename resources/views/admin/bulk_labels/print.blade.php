@@ -91,7 +91,7 @@
                         @php($districtStatePin = collect([$order->district, $order->state])->filter()->implode(', '))
                         @if($order->pin_code)@php($districtStatePin = trim($districtStatePin . ', PIN: ' . $order->pin_code, ', '))@endif
                         @if($districtStatePin)<div>{{ $districtStatePin }}</div>@endif
-                        @if($order->customer_phone)<div>PH: {{ $order->customer_phone }}</div>@endif
+                        @if($order->customer_phone)<div>PH: {{ $order->all_phones }}</div>@endif
                     </section>
                     <section class="block from-block">
                         <div class="caption">From:</div>

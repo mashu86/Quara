@@ -833,9 +833,9 @@
                 </div>
                 <div class="modal-body p-3 p-md-4">
                     <form id="productCodeForm" class="mb-3">
-                        <label for="productCodeInput" class="form-label">Enter the product code</label>
+                        <label for="productCodeInput" class="form-label">Search by product code, name, price or category</label>
                         <div class="input-group">
-                            <input type="text" id="productCodeInput" class="form-control form-control-md border-end-0 rounded-start-pill" placeholder="e.g. PR123" autocomplete="off" required>
+                            <input type="text" id="productCodeInput" class="form-control form-control-md border-end-0 rounded-start-pill" placeholder="e.g. 1687, top, 499" autocomplete="off" required>
                             <button type="submit" class="btn btn-qw-gold rounded-end-pill px-3" id="productCodeSubmit">
                                 <i class="fa-solid fa-magnifying-glass"></i>
                             </button>
@@ -849,31 +849,37 @@
                         const form = document.getElementById('productCodeForm'), input = document.getElementById('productCodeInput');
                         const error = document.getElementById('productCodeError'), result = document.getElementById('productCodeResult'), submit = document.getElementById('productCodeSubmit');
                         const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+                        let timer = null, seq = 0;
                         modal.addEventListener('shown.bs.modal', () => input.focus());
-                        form.addEventListener('submit', async e => {
-                            e.preventDefault();
-                            error.hidden = true; result.innerHTML = ''; submit.disabled = true;
+                        async function runSearch() {
+                            const term = input.value.trim(), mine = ++seq;
+                            error.hidden = true;
+                            if (!term) { result.innerHTML = ''; return; }
+                            submit.disabled = true;
                             try {
-                                const res = await fetch(@json(route('shop.product-code')) + '?code=' + encodeURIComponent(input.value), { headers: { 'Accept': 'application/json' } });
+                                const res = await fetch(@json(route('shop.product-code')) + '?q=' + encodeURIComponent(term), { headers: { 'Accept': 'application/json' } });
                                 const data = await res.json().catch(() => ({}));
+                                if (mine !== seq) return; // a newer search is running
                                 if (!res.ok) throw new Error(res.status === 429 ? 'Too many tries. Please wait a minute and try again.' : (data.message || 'Something went wrong. Please try again.'));
-                                const p = data.product;
-                                result.innerHTML = p ? `
-                                    <a href="${esc(p.url)}" class="d-flex align-items-center gap-3 border rounded-3 p-2 text-decoration-none text-dark">
-                                        <img src="${esc(p.image)}" alt="" class="rounded-2" style="width:56px;height:68px;object-fit:cover">
+                                const list = data.products || [];
+                                result.innerHTML = list.length ? `<div style="max-height:55vh;overflow-y:auto">` + list.map(p => `
+                                    <a href="${esc(p.url)}" class="d-flex align-items-center gap-3 border rounded-3 p-2 mb-2 text-decoration-none text-dark">
+                                        <img src="${esc(p.image)}" alt="" class="rounded-2" style="width:56px;height:68px;object-fit:cover" loading="lazy">
                                         <div class="flex-grow-1" style="min-width:0">
-                                            <div class="small text-muted font-monospace">${esc(p.code)}</div>
+                                            <div class="small text-muted font-monospace">${esc(p.code)}${p.category ? ' · ' + esc(p.category) : ''}</div>
                                             <div class="fw-semibold text-truncate">${esc(p.name)}</div>
                                             <div class="small">₹${esc(p.price)}</div>
                                         </div>
                                         <i class="fa-solid fa-chevron-right text-muted"></i>
-                                    </a>` : '<div class="alert alert-light border text-center mb-0">No product found for this code.</div>';
+                                    </a>`).join('') + `</div>` : '<div class="alert alert-light border text-center mb-0">No matching products found.</div>';
                             } catch (err) {
-                                error.textContent = err.message; error.hidden = false;
+                                if (mine === seq) { error.textContent = err.message; error.hidden = false; }
                             } finally {
-                                submit.disabled = false;
+                                if (mine === seq) submit.disabled = false;
                             }
-                        });
+                        }
+                        input.addEventListener('input', () => { clearTimeout(timer); timer = setTimeout(runSearch, 350); });
+                        form.addEventListener('submit', e => { e.preventDefault(); clearTimeout(timer); runSearch(); });
                     })();
                     </script>
 

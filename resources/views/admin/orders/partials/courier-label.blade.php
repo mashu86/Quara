@@ -222,8 +222,8 @@ function formatOrderToAddressHtml(order) {
     }
 
     // Line 5: Phone Number (Large & Bold)
-    if (order.customer_phone) {
-        lines.push('PH: ' + escapeHtml(order.customer_phone));
+    if (order.all_phones || order.customer_phone) {
+        lines.push('PH: ' + escapeHtml(order.all_phones || order.customer_phone));
     }
 
     return lines.join('<br>');

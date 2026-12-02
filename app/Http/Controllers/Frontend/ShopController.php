@@ -10,27 +10,52 @@ use Illuminate\Http\Request;
 
 class ShopController extends Controller
 {
-    /** Search modal: exact product code match ("pr 12" finds PR12), shown inside the modal. */
+    /**
+     * Search modal: matches product code, name, price or category name and
+     * returns the matching products for the modal to list.
+     */
     public function productCodeLookup(Request $request)
     {
-        $code = strtoupper(preg_replace('/\s+/', '', (string) $request->query('code')));
-        if ($code === '') {
-            return response()->json(['message' => 'Please enter a product code.'], 422);
+        $term = trim((string) $request->query('q'));
+        if ($term === '') {
+            return response()->json(['products' => []]);
         }
-        // Customers may type only the number ("1687" finds PR1687).
+
+        $code = strtoupper(preg_replace('/\s+/', '', $term));
         if (ctype_digit($code)) {
-            $code = 'PR' . $code;
+            $code = 'PR' . $code; // "1687" finds PR1687
         }
+        $like = '%' . addcslashes($term, '%_\\') . '%';
+        $priceText = str_replace([',', '₹', ' '], '', $term);
+        $price = is_numeric($priceText) ? (float) $priceText : null;
 
-        $product = Product::active()->with('images')->where('product_code', $code)->first();
+        $products = Product::active()->with(['images', 'category'])
+            ->where(function ($q) use ($code, $like, $price) {
+                $q->where('product_code', $code);
+                // A bare number is a code or a price; text also matches names ("Under 199" must not match "1").
+                if ($price === null) {
+                    $q->orWhere('name', 'LIKE', $like)
+                      ->orWhereHas('category', fn ($cq) => $cq->where('name', 'LIKE', $like))
+                      ->orWhereHas('categories', fn ($cq) => $cq->where('name', 'LIKE', $like));
+                } else {
+                    $q->orWhere('final_price', $price)->orWhere('price', $price);
+                }
+            })
+            // Exact code match first, then name matches.
+            ->orderByRaw('product_code = ? DESC', [$code])
+            ->orderByRaw('name LIKE ? DESC', [$like])
+            ->orderBy('name')
+            ->limit(30)
+            ->get();
 
-        return response()->json(['product' => $product ? [
-            'code' => $product->product_code,
-            'name' => $product->name,
-            'image' => $product->primary_image_url,
-            'price' => number_format($product->effective_final_price, 2),
-            'url' => route('product.detail', $product->slug),
-        ] : null]);
+        return response()->json(['products' => $products->map(fn ($p) => [
+            'code' => $p->product_code,
+            'name' => $p->name,
+            'category' => $p->category?->name,
+            'image' => $p->primary_image_url,
+            'price' => number_format($p->effective_final_price, 2),
+            'url' => route('product.detail', $p->slug),
+        ])->values()]);
     }
 
     public function index(Request $request)

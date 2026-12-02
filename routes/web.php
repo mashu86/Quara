@@ -77,7 +77,7 @@ Route::get('/google6a0d835a7273af1d.html', fn () => response(
 Route::get('/sitemap.xml', [SitemapController::class, 'index'])->name('sitemap');
 Route::get('/robots.txt', [SitemapController::class, 'robots'])->name('robots');
 Route::get('/shop', [ShopController::class, 'index'])->name('shop');
-Route::get('/shop/product-code', [ShopController::class, 'productCodeLookup'])->middleware('throttle:30,1')->name('shop.product-code');
+Route::get('/shop/product-code', [ShopController::class, 'productCodeLookup'])->middleware('throttle:120,1')->name('shop.product-code');
 Route::get('/products/size-guide', [SizeGuideController::class, 'index'])->name('products.size-guide');
 Route::get('/category/{slug}', [ShopController::class, 'categoryProducts'])->name('category.products');
 Route::get('/product/{slug}', [ProductDetailController::class, 'show'])->name('product.detail');

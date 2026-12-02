@@ -56,6 +56,7 @@
                         <div class="col-12">
                             <label class="form-label small fw-bold">Mobile Phone Number <span class="text-danger">*</span></label>
                             <input type="tel" name="customer_phone" class="form-control rounded-3" placeholder="10-digit mobile number" value="{{ old('customer_phone', $lastOrder?->customer_phone) }}" required>
+                            @include('partials.extra_phones', ['extraPhones' => ''])
                         </div>
 
                         <div class="col-md-6">

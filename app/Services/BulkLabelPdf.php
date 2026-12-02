@@ -116,7 +116,7 @@ class BulkLabelPdf
         $districtStatePin = collect([$order->district, $order->state])->filter()->implode(', ');
         if ($order->pin_code) $districtStatePin = trim($districtStatePin.', PIN: '.$order->pin_code, ', ');
 
-        foreach ([$houseStreet, $areaCity, $districtStatePin, $order->customer_phone ? 'PH: '.$order->customer_phone : null] as $line) {
+        foreach ([$houseStreet, $areaCity, $districtStatePin, $order->customer_phone ? 'PH: '.$order->all_phones : null] as $line) {
             if (filled($line)) $lines[] = (string) $line;
         }
 

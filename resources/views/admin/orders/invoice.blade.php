@@ -149,7 +149,7 @@
                     {{ $order->house_building }}, {{ $order->street }}, {{ $order->area }}<br>
                     {{ $order->city }}, {{ $order->district }}, {{ $order->state }} - <strong>{{ $order->pin_code }}</strong>
                 </p>
-                <p class="mb-1 text-secondary small"><i class="fa-solid fa-phone me-1"></i> {{ $order->customer_phone }}</p>
+                <p class="mb-1 text-secondary small"><i class="fa-solid fa-phone me-1"></i> {{ $order->all_phones }}</p>
                 @if($order->customer_email)
                     <p class="mb-0 text-secondary small"><i class="fa-solid fa-envelope me-1"></i> {{ $order->customer_email }}</p>
                 @endif

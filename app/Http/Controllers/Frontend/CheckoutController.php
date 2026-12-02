@@ -205,6 +205,8 @@ class CheckoutController extends Controller
         $validated = $request->validate([
             'customer_name' => 'required|string|max:255',
             'customer_phone' => 'required|string|max:20',
+            'extra_phones' => 'nullable|array|max:10',
+            'extra_phones.*' => 'nullable|string|max:20',
             'customer_email' => 'nullable|email|max:255',
             'house_building' => 'required|string|max:255',
             'street' => 'required|string|max:255',
@@ -289,6 +291,7 @@ class CheckoutController extends Controller
                     'user_id' => auth()->check() && auth()->user()->role === 'customer' ? auth()->id() : null,
                     'customer_name' => $validated['customer_name'],
                     'customer_phone' => $validated['customer_phone'],
+                    'extra_phones' => Order::normalizeExtraPhones($validated['extra_phones'] ?? [], $validated['customer_phone']),
                     'customer_email' => filled($validated['customer_email'] ?? null) ? mb_strtolower(trim($validated['customer_email'])) : null,
                     'house_building' => $validated['house_building'],
                     'street' => $validated['street'],
@@ -439,7 +442,7 @@ class CheckoutController extends Controller
         $order->update(['order_status' => 'cancelled']);
 
         return $this->placeOrder($order->only([
-            'customer_name', 'customer_phone', 'customer_email', 'house_building', 'street',
+            'customer_name', 'customer_phone', 'extra_phones', 'customer_email', 'house_building', 'street',
             'area', 'city', 'district', 'state', 'pin_code', 'payment_method', 'notes',
         ]));
     }

@@ -361,6 +361,7 @@
                     <div class="mb-3">
                         <label class="form-label fw-bold">Mobile Phone Number <span class="text-danger">*</span></label>
                         <input type="text" name="customer_phone" class="form-control rounded-3" placeholder="e.g. 9876543210" value="{{ old('customer_phone') }}" required>
+                        @include('partials.extra_phones', ['extraPhones' => ''])
                     </div>
 
                     <div class="mb-3">
@@ -1327,12 +1328,18 @@
                     }
                 }
 
+                // Every number after the first goes into its own "extra number" input.
+                const extraBox = document.querySelector('[data-extra-phones]');
+                if (extraBox && window.QuaraExtraPhones) {
+                    QuaraExtraPhones.set(extraBox, addr.extra_phones || []);
+                }
+
                 if (preview) {
                     preview.classList.remove('d-none');
                     preview.classList.add('d-flex');
                 }
 
-                alert(`✨ AI Address Extracted Successfully!\n\n${filledCount} Customer Detail fields auto-filled from image.\nName: ${addr.customer_name || 'N/A'}\nPhone: ${addr.customer_phone || 'N/A'}\nCity: ${addr.city || 'N/A'}\nDistrict: ${addr.district || 'N/A'}\nPIN: ${addr.pin_code || 'N/A'}`);
+                alert(`✨ AI Address Extracted Successfully!\n\n${filledCount} Customer Detail fields auto-filled from image.\nName: ${addr.customer_name || 'N/A'}\nPhone: ${[addr.customer_phone, ...(addr.extra_phones || [])].filter(Boolean).join(',') || 'N/A'}\nCity: ${addr.city || 'N/A'}\nDistrict: ${addr.district || 'N/A'}\nPIN: ${addr.pin_code || 'N/A'}`);
             } else {
                 alert('⚠️ ' + (data.message || 'AI could not find clear customer address details in this photo. Please try a clearer screenshot.'));
             }

@@ -17,6 +17,7 @@ class Order extends Model
         'user_id',
         'customer_name',
         'customer_phone',
+        'extra_phones',
         'customer_email',
         'house_building',
         'street',
@@ -63,6 +64,27 @@ class Order extends Model
         'is_combo_offer',
         'combo_category_id',
     ];
+
+    protected $appends = ['all_phones'];
+
+    /** Turns submitted extra phone inputs into the stored comma list (blanks and duplicates of the main number dropped). */
+    public static function normalizeExtraPhones($phones, ?string $primary = null): ?string
+    {
+        $list = collect(is_array($phones) ? $phones : explode(',', (string) $phones))
+            ->map(fn ($p) => trim((string) $p))
+            ->filter(fn ($p) => $p !== '' && $p !== trim((string) $primary))
+            ->unique()->values();
+
+        return $list->isEmpty() ? null : $list->implode(',');
+    }
+
+    /** Main and extra numbers for display and print, e.g. "7356044958,9877665544". */
+    public function getAllPhonesAttribute(): string
+    {
+        return collect([$this->customer_phone])
+            ->merge(explode(',', (string) $this->extra_phones))
+            ->map(fn ($p) => trim((string) $p))->filter()->unique()->implode(',');
+    }
 
     protected $casts = [
         'subtotal' => 'decimal:2',

@@ -371,6 +371,7 @@
                     <div class="mb-3">
                         <label class="form-label fw-bold">Mobile Phone Number <span class="text-danger">*</span></label>
                         <input type="text" name="customer_phone" class="form-control rounded-3" placeholder="e.g. 9876543210" value="{{ old('customer_phone', $order->customer_phone) }}" required>
+                        @include('partials.extra_phones', ['extraPhones' => $order->extra_phones])
                     </div>
 
                     <div class="mb-3">

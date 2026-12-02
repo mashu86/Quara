@@ -91,6 +91,8 @@ class ManualSalesController extends Controller
             'provide_district_offer' => 'nullable|boolean',
             'customer_name' => 'required|string|max:255',
             'customer_phone' => 'required|string|max:20',
+            'extra_phones' => 'nullable|array|max:10',
+            'extra_phones.*' => 'nullable|string|max:20',
             'customer_email' => 'nullable|email|max:255',
             'house_building' => 'required|string|max:255',
             'street' => 'required|string|max:255',
@@ -206,6 +208,7 @@ class ManualSalesController extends Controller
                 'order_number' => $orderNumber,
                 'customer_name' => $validated['customer_name'],
                 'customer_phone' => $validated['customer_phone'],
+                'extra_phones' => Order::normalizeExtraPhones($validated['extra_phones'] ?? [], $validated['customer_phone']),
                 'customer_email' => $validated['customer_email'] ?? null,
                 'house_building' => $validated['house_building'] ?? 'Offline Store',
                 'street' => $validated['street'] ?? 'Direct Purchase',
@@ -324,6 +327,8 @@ class ManualSalesController extends Controller
         $validated = $request->validate([
             'customer_name' => 'required|string|max:255',
             'customer_phone' => 'required|string|max:20',
+            'extra_phones' => 'nullable|array|max:10',
+            'extra_phones.*' => 'nullable|string|max:20',
             'customer_email' => 'nullable|email|max:255',
             'house_building' => 'required|string|max:255',
             'street' => 'required|string|max:255',
@@ -463,6 +468,7 @@ class ManualSalesController extends Controller
                 $order->update([
                     'customer_name' => $validated['customer_name'],
                     'customer_phone' => $validated['customer_phone'],
+                    'extra_phones' => Order::normalizeExtraPhones($validated['extra_phones'] ?? [], $validated['customer_phone']),
                     'customer_email' => $validated['customer_email'] ?? null,
                     'house_building' => $validated['house_building'] ?? 'Offline Store',
                     'street' => $validated['street'] ?? 'Direct Purchase',
@@ -556,7 +562,8 @@ class ManualSalesController extends Controller
                 'Analyze this uploaded screenshot or photo (which could be a WhatsApp chat screenshot, Instagram message, order label, paper receipt, or typed address text image) to extract customer delivery address & contact details.',
                 'Parse and clean all details carefully:',
                 '- customer_name: Full name of the customer (person receiving the order). Do NOT include titles like Mr/Mrs unless part of name.',
-                '- customer_phone: Mobile/contact phone number with 10 digits (or standard Indian phone number). Remove spaces, dashes, or +91 prefix if clean 10-digit number can be extracted.',
+                '- customer_phone: The main mobile/contact phone number with 10 digits (or standard Indian phone number). Remove spaces, dashes, or +91 prefix if clean 10-digit number can be extracted.',
+                '- customer_phones: An array of EVERY customer phone number in the image (including the main one), in the order they appear. If there is only one number, return an array with that one number.',
                 '- customer_email: Email address if present in text, else empty string.',
                 '- house_building: House name, villa name, building/apartment name, flat number, door number, or building details.',
                 '- street: Street name, road name, area name, landmark, or locality (e.g. Near Bus Stand, Main Road).',
@@ -566,7 +573,7 @@ class ManualSalesController extends Controller
                 '- pin_code: 6-digit Indian PIN Code.',
                 '- raw_text: Concise summary of raw address text extracted from image.',
                 'Return ONLY a valid JSON object strictly matching this format:',
-                '{"customer_name": "", "customer_phone": "", "customer_email": "", "house_building": "", "street": "", "city": "", "district": "", "state": "Kerala", "pin_code": "", "raw_text": ""}'
+                '{"customer_name": "", "customer_phone": "", "customer_phones": [], "customer_email": "", "house_building": "", "street": "", "city": "", "district": "", "state": "Kerala", "pin_code": "", "raw_text": ""}'
             ]);
 
             $payload = [
@@ -702,20 +709,25 @@ class ManualSalesController extends Controller
                 ], 422);
             }
 
-            // Clean phone number if present
-            if (!empty($decoded['customer_phone'])) {
-                $phoneClean = preg_replace('/[^\d]/', '', (string)$decoded['customer_phone']);
-                if (strlen($phoneClean) > 10 && str_starts_with($phoneClean, '91')) {
-                    $phoneClean = substr($phoneClean, 2);
-                }
-                $decoded['customer_phone'] = $phoneClean;
-            }
+            // Clean every phone number found; the first is the main number, the rest are extra numbers.
+            $rawPhones = array_merge(
+                (array) ($decoded['customer_phone'] ?? []),
+                (array) ($decoded['customer_phones'] ?? [])
+            );
+            $phones = collect($rawPhones)
+                ->flatMap(fn ($p) => preg_split('/[,\/;|]+/', (string) $p))
+                ->map(function ($p) {
+                    $clean = preg_replace('/[^\d]/', '', $p);
+                    return strlen($clean) > 10 && str_starts_with($clean, '91') ? substr($clean, 2) : $clean;
+                })
+                ->filter()->unique()->values();
 
             return response()->json([
                 'success' => true,
                 'data' => [
                     'customer_name' => trim($decoded['customer_name'] ?? ''),
-                    'customer_phone' => trim($decoded['customer_phone'] ?? ''),
+                    'customer_phone' => $phones->first() ?? '',
+                    'extra_phones' => $phones->slice(1)->values()->all(),
                     'customer_email' => trim($decoded['customer_email'] ?? ''),
                     'house_building' => trim($decoded['house_building'] ?? ''),
                     'street' => trim($decoded['street'] ?? ''),

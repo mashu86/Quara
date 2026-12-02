@@ -414,7 +414,7 @@ window.openImagePreviewModal = function(imageUrl, title) {
                     </div>
                     <div class="col-sm-6">
                         <span class="text-muted font-bold text-uppercase d-block" style="font-size: 0.7rem;">Phone Number</span>
-                        <div class="fw-bold text-dark" style="font-size: 0.85rem;"><a href="tel:{{ $order->customer_phone }}" class="text-decoration-none text-dark">{{ $order->customer_phone }}</a></div>
+                        <div class="fw-bold text-dark" style="font-size: 0.85rem;"><a href="tel:{{ $order->customer_phone }}" class="text-decoration-none text-dark">{{ $order->customer_phone }}</a>@if($order->extra_phones), {{ str_replace(",", ", ", $order->extra_phones) }}@endif</div>
                     </div>
                     <div class="col-sm-6">
                         <span class="text-muted font-bold text-uppercase d-block" style="font-size: 0.7rem;">Email Address</span>

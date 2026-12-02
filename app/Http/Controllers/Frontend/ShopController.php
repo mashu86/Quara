@@ -10,6 +10,25 @@ use Illuminate\Http\Request;
 
 class ShopController extends Controller
 {
+    /** Search modal: exact product code match ("pr 12" finds PR12), shown inside the modal. */
+    public function productCodeLookup(Request $request)
+    {
+        $code = strtoupper(preg_replace('/\s+/', '', (string) $request->query('code')));
+        if ($code === '') {
+            return response()->json(['message' => 'Please enter a product code.'], 422);
+        }
+
+        $product = Product::active()->with('images')->where('product_code', $code)->first();
+
+        return response()->json(['product' => $product ? [
+            'code' => $product->product_code,
+            'name' => $product->name,
+            'image' => $product->primary_image_url,
+            'price' => number_format($product->effective_final_price, 2),
+            'url' => route('product.detail', $product->slug),
+        ] : null]);
+    }
+
     public function index(Request $request)
     {
         $query = Product::active()->with(['category', 'categories', 'images', 'sizes', 'comboCategory']);

@@ -1,6 +1,6 @@
 @php
-    // $name, $options (value => label), $allLabel
-    $selected = collect((array) request()->input($name, []))->map(fn ($v) => (string) $v)->filter()->all();
+    // $name, $options (value => label), $allLabel, optional $selectedValues (defaults to the request's values)
+    $selected = collect((array) ($selectedValues ?? request()->input($name, [])))->map(fn ($v) => (string) $v)->filter()->all();
     $selectedLabels = collect($options)->only($selected)->values();
     $buttonText = $selectedLabels->isEmpty() ? $allLabel
         : ($selectedLabels->count() === 1 ? $selectedLabels->first() : $selectedLabels->count() . ' selected');

@@ -56,14 +56,14 @@
                     </div>
                     <div class="col-md-8">
                         <label class="form-label fw-bold small">Categories <span class="text-muted fw-normal">(none selected = all)</span></label>
-                        <select name="source_category_ids[]" id="moveSourceCategories" class="form-select rounded-3" multiple size="6">
-                            @foreach($availableCategories as $available)
-                                <option value="{{ $available->id }}" data-status="{{ $available->status }}" {{ in_array($available->id, old('source_category_ids', [])) ? 'selected' : '' }}>
-                                    {{ $available->is_offer_category ? '👑 ' : '' }}{{ $available->name }}{{ $available->status === 'inactive' ? ' (inactive)' : '' }}
-                                </option>
-                            @endforeach
-                        </select>
-                        <div class="form-text small">Hold Ctrl (Cmd on Mac) to select more than one.</div>
+                        @php
+                            $moveCategoryOptions = $availableCategories->mapWithKeys(fn ($cat) => [
+                                $cat->id => ($cat->is_offer_category ? '👑 ' : '') . $cat->name . ($cat->status === 'inactive' ? ' (inactive)' : ''),
+                            ])->all();
+                        @endphp
+                        <div id="moveSourceCategories" data-statuses='@json($availableCategories->pluck('status', 'id'))'>
+                            @include('admin.products.partials.multi_select', ['name' => 'source_category_ids', 'options' => $moveCategoryOptions, 'allLabel' => 'All Categories', 'selectedValues' => old('source_category_ids', [])])
+                        </div>
                     </div>
                     <div class="col-6 col-md-4">
                         <label class="form-label fw-bold small">Price From (₹)</label>
@@ -273,12 +273,17 @@
         const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
         let timer = null, lastCount = 0;
 
+        const categoryStatuses = JSON.parse(categoriesEl.dataset.statuses || '{}');
+        const categoryBoxes = () => [...categoriesEl.querySelectorAll('.multi-select-option')];
         const filterCategoryOptions = () => {
             const status = statusEl.value;
-            [...categoriesEl.options].forEach(option => {
-                const hide = status !== 'all' && option.dataset.status !== status;
-                option.hidden = hide;
-                if (hide) option.selected = false;
+            categoryBoxes().forEach(box => {
+                const hide = status !== 'all' && categoryStatuses[box.value] !== status;
+                box.closest('label').classList.toggle('d-none', hide);
+                if (hide && box.checked) {
+                    box.checked = false;
+                    box.dispatchEvent(new Event('change', { bubbles: true })); // keeps the button text in step
+                }
             });
         };
 
@@ -286,7 +291,7 @@
             clearTimeout(timer);
             timer = setTimeout(async () => {
                 const params = new URLSearchParams({ source_status: statusEl.value, min_price: minEl.value, max_price: maxEl.value });
-                [...categoriesEl.selectedOptions].forEach(option => params.append('source_category_ids[]', option.value));
+                categoryBoxes().filter(box => box.checked).forEach(box => params.append('source_category_ids[]', box.value));
                 countEl.textContent = 'Matching available products: …';
                 try {
                     const response = await fetch(`{{ route('admin.categories.move-products.preview') }}?${params}`, { headers: { 'Accept': 'application/json' } });
@@ -308,7 +313,7 @@
         };
 
         statusEl.addEventListener('change', () => { filterCategoryOptions(); refresh(); });
-        [categoriesEl, minEl, maxEl].forEach(el => el.addEventListener('input', refresh));
+        [minEl, maxEl].forEach(el => el.addEventListener('input', refresh));
         categoriesEl.addEventListener('change', refresh);
         document.querySelector('form').addEventListener('submit', event => {
             if (!lastCount) { event.preventDefault(); alert('No available product matches the selected categories and price range.'); }

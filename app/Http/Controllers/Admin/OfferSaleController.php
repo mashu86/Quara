@@ -277,6 +277,11 @@ class OfferSaleController extends Controller
             // Any number of combo and discount categories may be active together;
             // product assignments remain exclusive (one offer per product).
             $enable = !$isActive;
+            if ($enable) {
+                // Products hidden when this offer was switched off from the category list come back with it.
+                Product::where('hidden_by_category_id', $requestedCategory->id)->update(['hidden_by_category_id' => null]);
+                $requestedCategory->inactive_client_visibility = null;
+            }
             $requestedCategory->update(['is_active_offer' => $enable, 'status' => $enable ? 'active' : 'inactive']);
         });
         // The bulk updates above switch other offers off without model events; reprice them all.

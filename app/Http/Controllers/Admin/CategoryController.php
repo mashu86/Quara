@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Admin;
 use App\Http\Controllers\Controller;
 use App\Models\Category;
 use App\Models\Product;
+use App\Models\Setting;
 use App\Services\ImageOptimizerService;
 use App\Services\ProductCategoryAssignmentService;
 use Illuminate\Http\Request;
@@ -454,11 +455,17 @@ class CategoryController extends Controller
 
         $deactivatingCategory = $category->status === 'active'
             && ($validated['status'] ?? $category->status) === 'inactive';
+        $activatingCategory = $category->status === 'inactive'
+            && ($validated['status'] ?? $category->status) === 'active';
+        $clientMode = $this->clientVisibilityMode($request);
 
-        DB::transaction(function () use ($category, $validated, $deactivatingCategory) {
+        DB::transaction(function () use ($category, $validated, $deactivatingCategory, $activatingCategory, $clientMode) {
             $category->update($validated);
             if ($deactivatingCategory) {
+                $this->applyClientVisibility($category, $clientMode);
                 $this->detachProductsFromCategory($category);
+            } elseif ($activatingCategory) {
+                $this->unhideProductsOfCategory($category);
             }
         });
 
@@ -468,25 +475,46 @@ class CategoryController extends Controller
     public function toggleStatus(Request $request, Category $category)
     {
         if ($category->is_offer_category || $category->is_combo_offer) {
+            // Same as Offer Sale Manager's toggle: offer products stay assigned, only the offer goes on/off.
+            // Products are not detached, so the offer comes back with the same products when switched on again.
+            $enable = ! $category->is_active_offer;
+            $clientMode = $this->clientVisibilityMode($request);
+            DB::transaction(function () use ($category, $enable, $clientMode) {
+                if ($enable) {
+                    Setting::set('offer_store_enabled', '1', 'offers');
+                    $this->unhideProductsOfCategory($category);
+                } else {
+                    $this->applyClientVisibility($category, $clientMode);
+                }
+                $category->update(['is_active_offer' => $enable, 'status' => $enable ? 'active' : 'inactive']);
+            });
+
             return response()->json([
-                'success' => false,
-                'message' => 'Status for offer categories is managed centrally in Offer Sale Manager.'
-            ], 422);
+                'success' => true,
+                'status' => $category->status,
+                'client_visibility_label' => $category->fresh()->inactiveClientVisibilityLabel(),
+                'message' => "Offer Category '{$category->name}' is now " . ($enable ? 'ACTIVE.' : 'INACTIVE.'),
+            ]);
         }
 
         $newStatus = ($category->status === 'active') ? 'inactive' : 'active';
-        DB::transaction(function () use ($category, $newStatus) {
+        $clientMode = $this->clientVisibilityMode($request);
+        DB::transaction(function () use ($category, $newStatus, $clientMode) {
             $category->status = $newStatus;
             $category->save();
 
             if ($newStatus === 'inactive') {
+                $this->applyClientVisibility($category, $clientMode);
                 $this->detachProductsFromCategory($category);
+            } else {
+                $this->unhideProductsOfCategory($category);
             }
         });
 
         return response()->json([
             'success' => true,
             'status' => $category->status,
+            'client_visibility_label' => $category->fresh()->inactiveClientVisibilityLabel(),
             'message' => 'Category status updated successfully to ' . ucfirst($category->status)
         ]);
     }
@@ -509,17 +537,102 @@ class CategoryController extends Controller
         return redirect()->route('admin.categories.index')->with('success', 'Category deleted successfully!');
     }
 
-    private function detachProductsFromCategory(Category $category): void
+    /**
+     * Products in a category, with their client-side availability, shown before deactivating it
+     * so the admin can choose what customers keep seeing.
+     */
+    public function deactivationPreview(Category $category)
     {
-        $affectedProductIds = Product::where('category_id', $category->id)
+        $products = Product::whereIn('id', $this->categoryProductIds($category))
+            ->with(['images', 'sizes'])
+            ->orderBy('product_code')
+            ->get()
+            ->map(fn (Product $product) => [
+                'id' => $product->id,
+                'product_code' => $product->product_code,
+                'name' => $product->name,
+                'image' => $product->primary_image_url,
+                'status' => $product->status,
+                'availability' => $this->clientAvailability($product),
+            ])
+            ->values();
+
+        return response()->json([
+            'category' => $category->name,
+            'products' => $products,
+            'counts' => [
+                'total' => $products->count(),
+                'available' => $products->where('availability', 'available')->count(),
+            ],
+        ]);
+    }
+
+    private const CLIENT_MODES = ['hide_all', 'available_only', 'show_all'];
+
+    /** What customers see of a deactivated category's products. Default keeps the old behaviour: show all. */
+    private function clientVisibilityMode(Request $request): string
+    {
+        $mode = (string) $request->input('client_visibility', 'show_all');
+
+        return in_array($mode, self::CLIENT_MODES, true) ? $mode : 'show_all';
+    }
+
+    /** available | sold | booked | inactive: same rules as the shop's SOLD OUT badge and the Product Master stock filter. */
+    private function clientAvailability(Product $product): string
+    {
+        if ($product->status !== 'active') {
+            return 'inactive';
+        }
+        $bookedByCustomer = trim((string) $product->booked_by) !== '' || $product->booking_type === 'business_whatsapp';
+        if ($bookedByCustomer) {
+            return 'booked';
+        }
+
+        return $product->available_total_stock > 0 ? 'available' : 'sold';
+    }
+
+    private function applyClientVisibility(Category $category, string $mode): void
+    {
+        $category->forceFill(['inactive_client_visibility' => $mode])->saveQuietly();
+        if ($mode === 'show_all') {
+            return;
+        }
+
+        $productIds = $this->categoryProductIds($category);
+        if ($mode === 'available_only') {
+            $productIds = Product::whereIn('id', $productIds)->with('sizes')->get()
+                ->reject(fn (Product $product) => $this->clientAvailability($product) === 'available')
+                ->pluck('id');
+        }
+
+        Product::whereIn('id', $productIds)->whereNull('hidden_by_category_id')
+            ->update(['hidden_by_category_id' => $category->id]);
+    }
+
+    private function unhideProductsOfCategory(Category $category): void
+    {
+        $category->forceFill(['inactive_client_visibility' => null])->saveQuietly();
+        Product::where('hidden_by_category_id', $category->id)->update(['hidden_by_category_id' => null]);
+    }
+
+    private function categoryProductIds(Category $category)
+    {
+        $productIds = Product::where('category_id', $category->id)
             ->orWhereHas('categories', fn ($query) => $query->where('categories.id', $category->id))
             ->pluck('id');
 
         if (Schema::hasColumn('products', 'combo_category_id')) {
-            $affectedProductIds = $affectedProductIds->merge(
+            $productIds = $productIds->merge(
                 Product::where('combo_category_id', $category->id)->pluck('id')
-            )->unique()->values();
+            );
         }
+
+        return $productIds->unique()->values();
+    }
+
+    private function detachProductsFromCategory(Category $category): void
+    {
+        $affectedProductIds = $this->categoryProductIds($category);
 
         Product::where('category_id', $category->id)->update(['category_id' => null]);
 

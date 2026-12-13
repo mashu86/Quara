@@ -73,9 +73,15 @@ class Product extends Model
         return $this->belongsToMany(Category::class, 'category_product')->withTimestamps();
     }
 
+    /** Products hidden by a deactivated category are never listed on the client side. */
+    public function scopeClientListable(Builder $query): Builder
+    {
+        return $query->whereNull('products.hidden_by_category_id');
+    }
+
     public function scopeVisibleInCollection(Builder $query): Builder
     {
-        $query->where('collection_visible', true)
+        $query->clientListable()->where('collection_visible', true)
             ->whereDoesntHave('category', fn (Builder $category) => $category->where('show_in_collection', false))
             ->whereDoesntHave('categories', fn (Builder $category) => $category->where('show_in_collection', false));
 

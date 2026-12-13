@@ -76,6 +76,30 @@
                     <div class="form-text small">Status determines if this category is visible in shop.</div>
                 </div>
 
+                @if($category->status === 'active')
+                <div class="col-md-6 d-none" id="clientVisibilityWrapper">
+                    <label class="form-label fw-bold small">When inactive, customers see</label>
+                    <select name="client_visibility" class="form-select rounded-3">
+                        <option value="show_all" {{ old('client_visibility', 'show_all') === 'show_all' ? 'selected' : '' }}>Display all products (default)</option>
+                        <option value="available_only" {{ old('client_visibility') === 'available_only' ? 'selected' : '' }}>Display only available products</option>
+                        <option value="hide_all" {{ old('client_visibility') === 'hide_all' ? 'selected' : '' }}>Do not display any product</option>
+                    </select>
+                    <div class="form-text small">
+                        This category has {{ $category->memberProductsQuery()->count() }} product(s).
+                        <a href="{{ route('admin.categories.products', $category) }}" target="_blank">View list</a>
+                    </div>
+                </div>
+                <script>
+                    document.addEventListener('DOMContentLoaded', function () {
+                        const statusSelect = document.querySelector('select[name="status"]');
+                        const wrapper = document.getElementById('clientVisibilityWrapper');
+                        const sync = () => wrapper.classList.toggle('d-none', statusSelect.value !== 'inactive');
+                        statusSelect?.addEventListener('change', sync);
+                        if (statusSelect) sync();
+                    });
+                </script>
+                @endif
+
                 <!-- Offer Category Configuration -->
                 <div class="col-12">
                     <div class="card border border-warning rounded-4 bg-light shadow-xs p-3 mt-2">

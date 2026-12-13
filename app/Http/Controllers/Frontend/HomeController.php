@@ -101,7 +101,7 @@ class HomeController extends Controller
         $instagramLink = SocialMedia::where('type', 'instagram')->where('status', 'active')->orderBy('sort_order')->first();
         }
 
-        $query = Product::active()->with(['category', 'categories', 'images', 'sizes']);
+        $query = Product::active()->clientListable()->with(['category', 'categories', 'images', 'sizes']);
         if (! $request->filled('category')) {
             $query->visibleInCollection();
         }

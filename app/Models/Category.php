@@ -151,6 +151,21 @@ class Category extends Model
             });
     }
 
+    /** Shown under the status switch of an inactive category: what customers see of its products. */
+    public function inactiveClientVisibilityLabel(): ?string
+    {
+        if ($this->status !== 'inactive') {
+            return null;
+        }
+
+        return match ($this->inactive_client_visibility) {
+            'hide_all' => 'Products hidden',
+            'available_only' => 'Only available products shown',
+            'show_all' => 'All products shown',
+            default => null,
+        };
+    }
+
     public function products()
     {
         return $this->belongsToMany(Product::class, 'category_product')->withTimestamps();

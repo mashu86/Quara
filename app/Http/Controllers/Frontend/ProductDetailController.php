@@ -79,7 +79,7 @@ class ProductDetailController extends Controller
             ->first();
         $variantProducts = $variantCategory
             ? $variantCategory->memberProductsQuery()
-                ->active()
+                ->active()->clientListable()
                 ->with(['images', 'sizes'])
                 ->orderBy('sort_order')
                 ->orderBy('id')

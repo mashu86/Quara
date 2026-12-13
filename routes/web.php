@@ -173,6 +173,7 @@ Route::prefix('admin')->name('admin.')->group(function () {
         Route::delete('categories/{category}/products/{product}', [AdminCategoryController::class, 'detachProduct'])->name('categories.products.detach');
         Route::resource('categories', AdminCategoryController::class);
         Route::post('categories/{category}/toggle-status', [AdminCategoryController::class, 'toggleStatus'])->name('categories.toggle-status');
+        Route::get('categories/{category}/deactivation-preview', [AdminCategoryController::class, 'deactivationPreview'])->name('categories.deactivation-preview');
 
         // Product Master & Size Guide Master
         Route::get('products/size-guide', [\App\Http\Controllers\Admin\SizeMasterController::class, 'index'])->name('size-guide.index');

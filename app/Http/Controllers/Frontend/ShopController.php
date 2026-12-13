@@ -29,7 +29,7 @@ class ShopController extends Controller
         $priceText = str_replace([',', '₹', ' '], '', $term);
         $price = is_numeric($priceText) ? (float) $priceText : null;
 
-        $products = Product::active()->with(['images', 'category'])
+        $products = Product::active()->clientListable()->with(['images', 'category'])
             ->where(function ($q) use ($code, $like, $price) {
                 $q->where('product_code', $code);
                 // A bare number is a code or a price; text also matches names ("Under 199" must not match "1").
@@ -60,7 +60,7 @@ class ShopController extends Controller
 
     public function index(Request $request)
     {
-        $query = Product::active()->with(['category', 'categories', 'images', 'sizes', 'comboCategory']);
+        $query = Product::active()->clientListable()->with(['category', 'categories', 'images', 'sizes', 'comboCategory']);
         if (! $request->filled('category')) {
             $query->visibleInCollection();
         }
@@ -213,7 +213,7 @@ class ShopController extends Controller
 
     protected function showMinimumPurchaseBuilder(Category $category, Request $request)
     {
-        $products = Product::active()
+        $products = Product::active()->clientListable()
             ->where(function ($q) use ($category) {
                 $q->where('category_id', $category->id)
                     ->orWhereHas('categories', fn ($cq) => $cq->where('categories.id', $category->id));
@@ -233,7 +233,7 @@ class ShopController extends Controller
 
     protected function showComboBuilder(Category $category, Request $request)
     {
-        $products = Product::active()
+        $products = Product::active()->clientListable()
             ->where(function ($q) use ($category) {
                 $q->where('combo_category_id', $category->id)
                   ->orWhere('category_id', $category->id)

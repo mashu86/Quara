@@ -173,20 +173,27 @@
                             </td>
                             <td>
                                 @if($isOffer)
-                                    @if($category->is_active_offer)
-                                        <span class="badge bg-warning text-dark border border-dark rounded-pill px-2.5 py-1 fw-bold" style="font-size: 0.74rem;">
-                                            <i class="fa-solid fa-crown me-1"></i> ★ Active Offer
-                                        </span>
-                                    @else
-                                        <span class="badge bg-light text-muted border rounded-pill px-2.5 py-1" style="font-size: 0.72rem;" title="Status managed centrally in Offer Sale Manager">
-                                            Inactive (Offer Sale)
-                                        </span>
-                                    @endif
+                                    <div class="form-check form-switch mb-0 d-inline-block">
+                                        <input class="form-check-input category-status-switch" type="checkbox" role="switch"
+                                               data-category-id="{{ $category->id }}"
+                                               data-offer="1"
+                                               data-url="{{ route('admin.categories.toggle-status', $category->id) }}"
+                                               data-preview-url="{{ route('admin.categories.deactivation-preview', $category->id) }}"
+                                               id="switch_cat_{{ $category->id }}"
+                                               {{ $category->is_active_offer ? 'checked' : '' }}
+                                               style="cursor: pointer; width: 2.5em; height: 1.25em;">
+                                        <label class="form-check-label small fw-bold ms-1" id="label_cat_{{ $category->id }}" for="switch_cat_{{ $category->id }}" style="font-size: 0.75rem;">
+                                            {{ $category->is_active_offer ? 'Active' : 'Inactive' }}
+                                        </label>
+                                    </div>
+                                    <div class="small text-muted" style="font-size: 0.68rem;"><i class="fa-solid fa-crown text-warning me-1"></i>Offer</div>
+                                    <div class="small text-muted" id="cv_label_cat_{{ $category->id }}" style="font-size: 0.68rem;">{{ $category->inactiveClientVisibilityLabel() }}</div>
                                 @else
                                     <div class="form-check form-switch mb-0 d-inline-block">
                                         <input class="form-check-input category-status-switch" type="checkbox" role="switch"
                                                data-category-id="{{ $category->id }}"
                                                data-url="{{ route('admin.categories.toggle-status', $category->id) }}"
+                                               data-preview-url="{{ route('admin.categories.deactivation-preview', $category->id) }}"
                                                id="switch_cat_{{ $category->id }}"
                                                {{ $category->status === 'active' ? 'checked' : '' }}
                                                style="cursor: pointer; width: 2.5em; height: 1.25em;">
@@ -194,6 +201,7 @@
                                             {{ ucfirst($category->status) }}
                                         </label>
                                     </div>
+                                    <div class="small text-muted" id="cv_label_cat_{{ $category->id }}" style="font-size: 0.68rem;">{{ $category->inactiveClientVisibilityLabel() }}</div>
                                 @endif
                             </td>
                             <td class="text-end pe-2 pe-sm-3">
@@ -232,6 +240,39 @@
     </div>
 </div>
 
+<!-- Category Deactivate Modal: shows the category's products and asks what customers keep seeing -->
+<div class="modal fade" id="categoryDeactivateModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable">
+        <div class="modal-content border-0 shadow-lg rounded-4 overflow-hidden">
+            <div class="modal-header bg-dark text-white py-2.5 px-3">
+                <h5 class="modal-title fs-6 fw-bold text-truncate">Deactivate <span id="deactivateCategoryName"></span></h5>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body p-3">
+                <p class="small text-muted mb-2"><span id="deactivateIntro"></span> <span class="fw-bold" id="deactivateProductCount"></span></p>
+                <div id="deactivateProductList" class="border rounded-3 px-2 mb-3" style="max-height: 40vh; overflow-y: auto;"></div>
+                <div class="fw-bold small mb-2">What should customers see of these products?</div>
+                <div class="form-check mb-2">
+                    <input class="form-check-input" type="radio" name="client_visibility" id="cv_hide_all" value="hide_all">
+                    <label class="form-check-label small" for="cv_hide_all"><strong>Do not display any product</strong><br><span class="text-muted">Products stay active but are not listed on the website.</span></label>
+                </div>
+                <div class="form-check mb-2">
+                    <input class="form-check-input" type="radio" name="client_visibility" id="cv_available_only" value="available_only">
+                    <label class="form-check-label small" for="cv_available_only"><strong>Display only available products</strong><br><span class="text-muted">Sold out, booked and inactive products are hidden.</span></label>
+                </div>
+                <div class="form-check">
+                    <input class="form-check-input" type="radio" name="client_visibility" id="cv_show_all" value="show_all" checked>
+                    <label class="form-check-label small" for="cv_show_all"><strong>Display all products</strong> (default)<br><span class="text-muted">All products stay listed as they are now, just without this category.</span></label>
+                </div>
+            </div>
+            <div class="modal-footer py-2">
+                <button type="button" class="btn btn-sm btn-light rounded-pill" data-bs-dismiss="modal">Cancel</button>
+                <button type="button" class="btn btn-sm btn-danger rounded-pill" id="confirmDeactivateBtn">Deactivate category</button>
+            </div>
+        </div>
+    </div>
+</div>
+
 <!-- Category Image Preview Modal -->
 <div class="modal fade" id="categoryPreviewModal" tabindex="-1" aria-hidden="true">
     <div class="modal-dialog modal-dialog-centered">
@@ -250,45 +291,107 @@
 </div>
 
 <script>
-    document.addEventListener('DOMContentLoaded', function () {
-        document.querySelectorAll('.category-status-switch').forEach(function (switchEl) {
-            switchEl.addEventListener('change', function () {
-                const categoryId = this.dataset.categoryId;
-                const toggleUrl = this.dataset.url;
-                const labelEl = document.getElementById('label_cat_' + categoryId);
-                const isChecked = this.checked;
+    const csrfToken = '{{ csrf_token() }}';
+    const deactivateModalEl = document.getElementById('categoryDeactivateModal');
+    let pendingDeactivation = null;
 
-                this.disabled = true;
+    const escapeHtml = value => String(value ?? '').replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
+    const availabilityBadge = {
+        available: '<span class="badge bg-success-subtle text-success border border-success-subtle">Available</span>',
+        sold: '<span class="badge bg-secondary-subtle text-secondary border">Sold out</span>',
+        booked: '<span class="badge bg-warning-subtle text-warning-emphasis border border-warning-subtle">Booked</span>',
+        inactive: '<span class="badge bg-light text-muted border">Inactive</span>',
+    };
 
-                fetch(toggleUrl, {
-                    method: 'POST',
-                    headers: {
-                        'X-CSRF-TOKEN': '{{ csrf_token() }}',
-                        'Accept': 'application/json',
-                        'Content-Type': 'application/json'
-                    }
-                })
-                .then(response => response.json())
-                .then(data => {
-                    this.disabled = false;
-                    if (data.success) {
-                        if (labelEl) {
-                            labelEl.textContent = data.status.charAt(0).toUpperCase() + data.status.slice(1);
-                        }
-                    } else {
-                        this.checked = !isChecked;
-                        alert(data.message || 'Failed to update category status.');
-                    }
-                })
-                .catch(error => {
-                    this.disabled = false;
-                    this.checked = !isChecked;
-                    alert('An error occurred while updating category status.');
-                });
+    function sendCategoryToggle(switchEl, clientVisibility) {
+        const labelEl = document.getElementById('label_cat_' + switchEl.dataset.categoryId);
+        const isChecked = switchEl.checked;
+        switchEl.disabled = true;
 
-            });
+        return fetch(switchEl.dataset.url, {
+            method: 'POST',
+            headers: { 'X-CSRF-TOKEN': csrfToken, 'Accept': 'application/json', 'Content-Type': 'application/json' },
+            body: JSON.stringify(clientVisibility ? { client_visibility: clientVisibility } : {})
+        })
+        .then(response => response.json())
+        .then(data => {
+            switchEl.disabled = false;
+            if (data.success) {
+                if (labelEl) labelEl.textContent = data.status.charAt(0).toUpperCase() + data.status.slice(1);
+                const cvLabelEl = document.getElementById('cv_label_cat_' + switchEl.dataset.categoryId);
+                if (cvLabelEl) cvLabelEl.textContent = data.client_visibility_label || '';
+            } else {
+                switchEl.checked = !isChecked;
+                alert(data.message || 'Failed to update category status.');
+            }
+        })
+        .catch(() => {
+            switchEl.disabled = false;
+            switchEl.checked = !isChecked;
+            alert('An error occurred while updating category status.');
         });
+    }
+
+    async function openDeactivateModal(switchEl) {
+        pendingDeactivation = switchEl;
+        const modal = bootstrap.Modal.getOrCreateInstance(deactivateModalEl);
+        const listEl = document.getElementById('deactivateProductList');
+        document.getElementById('deactivateCategoryName').textContent = '';
+        document.getElementById('deactivateIntro').textContent = switchEl.dataset.offer === '1'
+            ? 'The offer will be hidden from customers. Its products stay in the offer and come back when it is switched on again.'
+            : 'The category will be hidden from customers and these products will be removed from it.';
+        document.getElementById('deactivateProductCount').textContent = '';
+        document.querySelector('#categoryDeactivateModal input[value="show_all"]').checked = true;
+        listEl.innerHTML = '<div class="text-center text-muted small py-4">Loading products…</div>';
+        modal.show();
+
+        try {
+            const response = await fetch(switchEl.dataset.previewUrl, { headers: { 'Accept': 'application/json' } });
+            if (!response.ok) throw new Error();
+            const data = await response.json();
+            document.getElementById('deactivateCategoryName').textContent = data.category;
+            document.getElementById('deactivateProductCount').textContent =
+                `${data.counts.total} product(s), ${data.counts.available} available`;
+            listEl.innerHTML = data.products.length
+                ? data.products.map(p => `
+                    <div class="d-flex align-items-center gap-2 py-2 border-bottom">
+                        <img src="${escapeHtml(p.image)}" alt="" class="rounded border" style="width:40px;height:40px;object-fit:cover;">
+                        <div class="flex-grow-1 small text-truncate">
+                            <div class="fw-bold">${escapeHtml(p.product_code)}</div>
+                            <div class="text-muted text-truncate">${escapeHtml(p.name)}</div>
+                        </div>
+                        ${availabilityBadge[p.availability] || ''}
+                    </div>`).join('')
+                : '<div class="text-center text-muted small py-4">No products in this category.</div>';
+        } catch (error) {
+            listEl.innerHTML = '<div class="text-center text-danger small py-4">Could not load products.</div>';
+        }
+    }
+
+    // Delegated so rows added by infinite scroll work too.
+    document.addEventListener('change', function (event) {
+        const switchEl = event.target.closest('.category-status-switch');
+        if (!switchEl) return;
+        if (switchEl.checked) {
+            sendCategoryToggle(switchEl, null);
+        } else {
+            // Ask what customers should see before the category goes inactive.
+            switchEl.checked = true;
+            openDeactivateModal(switchEl);
+        }
     });
+
+    document.getElementById('confirmDeactivateBtn')?.addEventListener('click', function () {
+        if (!pendingDeactivation) return;
+        const switchEl = pendingDeactivation;
+        pendingDeactivation = null;
+        const mode = document.querySelector('#categoryDeactivateModal input[name="client_visibility"]:checked')?.value || 'show_all';
+        bootstrap.Modal.getOrCreateInstance(deactivateModalEl).hide();
+        switchEl.checked = false;
+        sendCategoryToggle(switchEl, mode);
+    });
+
+    deactivateModalEl?.addEventListener('hidden.bs.modal', () => { pendingDeactivation = null; });
 
     const categoryList = document.getElementById('category-list');
     const loadSentinel = document.getElementById('category-load-sentinel');

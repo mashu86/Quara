@@ -168,6 +168,9 @@ Route::prefix('admin')->name('admin.')->group(function () {
         Route::get('categories/merge', [AdminCategoryController::class, 'merge'])->name('categories.merge');
         Route::post('categories/merge', [AdminCategoryController::class, 'mergeStore'])->name('categories.merge.store');
         Route::get('categories/merge-report', [AdminCategoryController::class, 'mergeReport'])->name('categories.merge-report');
+        Route::get('categories/move-products', [AdminCategoryController::class, 'moveProducts'])->name('categories.move-products');
+        Route::post('categories/move-products', [AdminCategoryController::class, 'moveProductsStore'])->name('categories.move-products.store');
+        Route::get('categories/move-products/preview', [AdminCategoryController::class, 'moveProductsPreview'])->name('categories.move-products.preview');
         Route::get('categories/{category}/products', [AdminCategoryController::class, 'products'])->name('categories.products');
         Route::post('categories/{category}/products/{product}', [AdminCategoryController::class, 'attachProduct'])->name('categories.products.attach');
         Route::delete('categories/{category}/products/{product}', [AdminCategoryController::class, 'detachProduct'])->name('categories.products.detach');

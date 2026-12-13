@@ -3,8 +3,9 @@
 @section('title', 'Add Category - ' . $siteName . ' Admin')
 
 @section('content')
+@php $bulkMode = !empty($mergeMode) || !empty($moveMode); @endphp
 <div class="d-flex justify-content-between align-items-center mb-3 mb-md-4 gap-2">
-    <h4 class="fw-bold mb-0" style="font-size: 0.95rem;">{{ !empty($mergeMode) ? 'Merge Categories' : 'Add New Category' }}</h4>
+    <h4 class="fw-bold mb-0" style="font-size: 0.95rem;">{{ !empty($moveMode) ? 'Move Active Products to New Category' : (!empty($mergeMode) ? 'Merge Categories' : 'Add New Category') }}</h4>
     <a href="{{ route('admin.categories.index') }}" class="btn btn-outline-dark rounded-pill btn-sm px-2.5 px-sm-3 py-1 text-nowrap" style="font-size: 0.78rem;">
         <i class="fa-solid fa-arrow-left me-0 me-sm-1"></i><span class="d-none d-sm-inline"> Back to Categories</span>
     </a>
@@ -12,7 +13,7 @@
 
 <div class="card border-0 rounded-4 shadow-sm">
     <div class="card-body p-3 p-md-5">
-        <form action="{{ !empty($mergeMode) ? route('admin.categories.merge.store') : route('admin.categories.store') }}" method="POST" enctype="multipart/form-data" onsubmit="handleAdminFormSubmit(this)">
+        <form action="{{ !empty($moveMode) ? route('admin.categories.move-products.store') : (!empty($mergeMode) ? route('admin.categories.merge.store') : route('admin.categories.store')) }}" method="POST" enctype="multipart/form-data" onsubmit="handleAdminFormSubmit(this)">
             @csrf
 
             @if(!empty($mergeMode))
@@ -38,6 +39,47 @@
                 </div>
             @endif
 
+            @if(!empty($moveMode))
+                <h5 class="fw-bold mb-1">Choose products to move</h5>
+                <p class="small text-muted mb-3">Only active, available products (not sold, not booked) that match are moved. Everything else stays in its old category.</p>
+                @if($errors->has('source_category_ids'))
+                    <div class="alert alert-danger small py-2">{{ $errors->first('source_category_ids') }}</div>
+                @endif
+                <div class="row g-3 mb-3">
+                    <div class="col-md-4">
+                        <label class="form-label fw-bold small">Category Status</label>
+                        <select name="source_status" id="moveSourceStatus" class="form-select rounded-3">
+                            <option value="all" {{ old('source_status', 'all') === 'all' ? 'selected' : '' }}>All categories</option>
+                            <option value="active" {{ old('source_status') === 'active' ? 'selected' : '' }}>Active categories</option>
+                            <option value="inactive" {{ old('source_status') === 'inactive' ? 'selected' : '' }}>Inactive categories</option>
+                        </select>
+                    </div>
+                    <div class="col-md-8">
+                        <label class="form-label fw-bold small">Categories <span class="text-muted fw-normal">(none selected = all)</span></label>
+                        <select name="source_category_ids[]" id="moveSourceCategories" class="form-select rounded-3" multiple size="6">
+                            @foreach($availableCategories as $available)
+                                <option value="{{ $available->id }}" data-status="{{ $available->status }}" {{ in_array($available->id, old('source_category_ids', [])) ? 'selected' : '' }}>
+                                    {{ $available->is_offer_category ? '👑 ' : '' }}{{ $available->name }}{{ $available->status === 'inactive' ? ' (inactive)' : '' }}
+                                </option>
+                            @endforeach
+                        </select>
+                        <div class="form-text small">Hold Ctrl (Cmd on Mac) to select more than one.</div>
+                    </div>
+                    <div class="col-6 col-md-4">
+                        <label class="form-label fw-bold small">Price From (₹)</label>
+                        <input type="number" step="0.01" min="0" name="min_price" id="moveMinPrice" class="form-control rounded-3" placeholder="Any" value="{{ old('min_price') }}">
+                    </div>
+                    <div class="col-6 col-md-4">
+                        <label class="form-label fw-bold small">Price To (₹)</label>
+                        <input type="number" step="0.01" min="0" name="max_price" id="moveMaxPrice" class="form-control rounded-3" placeholder="Any" value="{{ old('max_price') }}">
+                    </div>
+                </div>
+                <div class="border rounded-3 p-2 mb-4 bg-light">
+                    <div class="fw-bold small mb-2" id="moveMatchCount">Matching available products: …</div>
+                    <div id="moveMatchList" class="d-flex flex-wrap gap-2" style="max-height: 220px; overflow-y: auto;"></div>
+                </div>
+                <h5 class="fw-bold mb-3">New category</h5>
+            @endif
             <div class="row g-3 g-md-4">
                 <div class="col-md-6">
                     <label class="form-label fw-bold small">Category Name <span class="text-danger">*</span></label>
@@ -65,7 +107,7 @@
                     <div class="form-text small">Category-only products stay out of general shop, home, and search listings. "Display one product" shows only the first available product in collections; the others appear as Variants on its page.</div>
                 </div>
 
-                @if(empty($mergeMode))
+                @if(!$bulkMode)
                 <div class="col-md-6">
                     <label class="form-label fw-bold small">Category Video (Optional)</label>
                     <input type="file" name="video" class="form-control rounded-3" accept="video/mp4,video/webm,video/quicktime">
@@ -208,7 +250,7 @@
 
                 <div class="col-12 mt-3 mt-md-4">
                     <button type="submit" class="btn btn-warning rounded-pill fw-bold w-100 w-sm-auto px-4 px-sm-5 py-2.5 py-sm-2 shadow-sm" style="font-size: 0.82rem; background-color: var(--qw-gold); border-color: var(--qw-gold);">
-                        <i class="fa-solid fa-floppy-disk me-1"></i> {{ !empty($mergeMode) ? 'MERGE TO NEW CATEGORY' : 'SAVE CATEGORY' }}
+                        <i class="fa-solid fa-floppy-disk me-1"></i> {{ !empty($moveMode) ? 'MOVE PRODUCTS TO NEW CATEGORY' : (!empty($mergeMode) ? 'MERGE TO NEW CATEGORY' : 'SAVE CATEGORY') }}
                     </button>
                 </div>
             </div>
@@ -220,6 +262,61 @@
 @section('scripts')
 @include('admin.categories.partials.image_cropper')
 <script>
+    @if(!empty($moveMode))
+    document.addEventListener('DOMContentLoaded', () => {
+        const statusEl = document.getElementById('moveSourceStatus');
+        const categoriesEl = document.getElementById('moveSourceCategories');
+        const minEl = document.getElementById('moveMinPrice');
+        const maxEl = document.getElementById('moveMaxPrice');
+        const countEl = document.getElementById('moveMatchCount');
+        const listEl = document.getElementById('moveMatchList');
+        const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+        let timer = null, lastCount = 0;
+
+        const filterCategoryOptions = () => {
+            const status = statusEl.value;
+            [...categoriesEl.options].forEach(option => {
+                const hide = status !== 'all' && option.dataset.status !== status;
+                option.hidden = hide;
+                if (hide) option.selected = false;
+            });
+        };
+
+        const refresh = () => {
+            clearTimeout(timer);
+            timer = setTimeout(async () => {
+                const params = new URLSearchParams({ source_status: statusEl.value, min_price: minEl.value, max_price: maxEl.value });
+                [...categoriesEl.selectedOptions].forEach(option => params.append('source_category_ids[]', option.value));
+                countEl.textContent = 'Matching available products: …';
+                try {
+                    const response = await fetch(`{{ route('admin.categories.move-products.preview') }}?${params}`, { headers: { 'Accept': 'application/json' } });
+                    if (!response.ok) throw new Error(response.status === 422 ? 'Check the price range.' : 'Could not load products.');
+                    const data = await response.json();
+                    lastCount = data.count;
+                    countEl.textContent = `Matching available products: ${data.count}` + (data.count > data.products.length ? ` (showing first ${data.products.length})` : '');
+                    listEl.innerHTML = data.products.map(p => `
+                        <div class="d-flex align-items-center gap-2 border rounded-3 bg-white p-1 pe-2 small" style="max-width: 230px;">
+                            <img src="${esc(p.image)}" alt="" class="rounded" style="width:34px;height:34px;object-fit:cover;">
+                            <div class="text-truncate"><div class="fw-bold">${esc(p.product_code)}</div><div class="text-muted">₹${esc(p.price)}</div></div>
+                        </div>`).join('');
+                } catch (error) {
+                    lastCount = 0;
+                    countEl.textContent = error.message;
+                    listEl.innerHTML = '';
+                }
+            }, 300);
+        };
+
+        statusEl.addEventListener('change', () => { filterCategoryOptions(); refresh(); });
+        [categoriesEl, minEl, maxEl].forEach(el => el.addEventListener('input', refresh));
+        categoriesEl.addEventListener('change', refresh);
+        document.querySelector('form').addEventListener('submit', event => {
+            if (!lastCount) { event.preventDefault(); alert('No available product matches the selected categories and price range.'); }
+        });
+        filterCategoryOptions();
+        refresh();
+    });
+    @endif
     @if(!empty($mergeMode))
     document.addEventListener('DOMContentLoaded', () => {
         const available = document.getElementById('availableCategories');

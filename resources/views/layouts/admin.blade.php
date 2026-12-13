@@ -418,6 +418,11 @@
                     </a>
                 </li>
                 <li class="nav-item">
+                    <a href="{{ route('admin.categories.move-products') }}" class="nav-link {{ request()->routeIs('admin.categories.move-products*') ? 'active' : '' }}">
+                        <i class="fa-solid fa-right-left me-2"></i> Move Active Products
+                    </a>
+                </li>
+                <li class="nav-item">
                     <a href="{{ route('admin.categories.merge-report') }}" class="nav-link {{ request()->routeIs('admin.categories.merge-report') ? 'active' : '' }}">
                         <i class="fa-solid fa-file-lines me-2"></i> Category Merge Report
                     </a>

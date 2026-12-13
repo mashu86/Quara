@@ -31,13 +31,126 @@ class CategoryController extends Controller
         return view('admin.categories.merge-report', compact('reports'));
     }
 
-    public function mergeStore(Request $request)
+    public function moveProducts()
     {
+        $moveMode = true;
+        $availableCategories = Category::orderBy('name')->get(['id', 'name', 'status', 'is_offer_category']);
+        return view('admin.categories.create', compact('moveMode', 'availableCategories'));
+    }
+
+    /** Live list of the products that the current filters would move. */
+    public function moveProductsPreview(Request $request)
+    {
+        $products = $this->matchedMoveProducts($this->validateMoveFilters($request));
+
+        return response()->json([
+            'count' => $products->count(),
+            'products' => $products->take(200)->map(fn (Product $product) => [
+                'product_code' => $product->product_code,
+                'name' => $product->name,
+                'price' => (float) $product->final_price,
+                'image' => $product->primary_image_url,
+            ])->values(),
+        ]);
+    }
+
+    public function moveProductsStore(Request $request, ProductCategoryAssignmentService $categoryAssignments)
+    {
+        $filters = $this->validateMoveFilters($request);
+        $validated = $request->validate($this->newCategoryRules($request));
+
+        $products = $this->matchedMoveProducts($filters);
+        if ($products->isEmpty()) {
+            throw ValidationException::withMessages(['source_category_ids' => 'No available product matches the selected categories and price range.']);
+        }
+
+        $moved = DB::transaction(function () use ($request, $validated, $filters, $products, $categoryAssignments) {
+            $category = $this->createCategoryFromRequest($request, $validated);
+            $isOffer = $category->is_offer_category || $category->is_combo_offer;
+            $sourceIds = $filters['source_ids'];
+            $offerIds = Category::where(fn ($q) => $q->where('is_offer_category', true)->orWhere('is_combo_offer', true))->pluck('id');
+            $moved = 0;
+
+            foreach ($products as $product) {
+                // Leave the selected (old) categories, keep every other regular category.
+                $keepIds = collect([$product->category_id])->merge($product->categories->pluck('id'))
+                    ->filter()->map(fn ($id) => (int) $id)->unique()
+                    ->reject(fn ($id) => $sourceIds->contains($id) || $offerIds->contains($id));
+                $moved += (int) ($isOffer
+                    ? $categoryAssignments->assign($product, [], (int) $category->id)
+                    : $categoryAssignments->assign($product, $keepIds->push((int) $category->id)->values()->all()));
+            }
+
+            DB::table('category_merge_reports')->insert([
+                'new_category_id' => $category->id, 'new_category_name' => $category->name,
+                'old_categories' => json_encode(['Moved ' . $moved . ' product(s) from: ' . $filters['source_label']]),
+                'created_at' => now(), 'updated_at' => now(),
+            ]);
+
+            return $moved;
+        });
+
+        return redirect()->route('admin.categories.index')->with('success', "{$moved} product(s) moved to the new category.");
+    }
+
+    /** source_status: all|active|inactive; source_category_ids empty = every category of that status; price range optional. */
+    private function validateMoveFilters(Request $request): array
+    {
+        $data = $request->validate([
+            'source_status' => 'nullable|in:all,active,inactive',
+            'source_category_ids' => 'nullable|array',
+            'source_category_ids.*' => 'integer|exists:categories,id',
+            'min_price' => 'nullable|numeric|min:0',
+            'max_price' => ['nullable', 'numeric', 'min:0', $request->filled('min_price') ? 'gte:min_price' : 'nullable'],
+        ]);
+
+        $status = $data['source_status'] ?? 'all';
+        $selected = collect($data['source_category_ids'] ?? [])->map(fn ($id) => (int) $id)->unique()->values();
+        $sources = Category::query()
+            ->when($selected->isNotEmpty(), fn ($q) => $q->whereIn('id', $selected))
+            ->when($status !== 'all', fn ($q) => $q->where('status', $status))
+            ->get(['id', 'name']);
+
+        return [
+            'source_ids' => $sources->pluck('id'),
+            'source_label' => $selected->isEmpty() ? ucfirst($status) . ' categories' : $sources->pluck('name')->implode(', '),
+            'min_price' => $data['min_price'] ?? null,
+            'max_price' => $data['max_price'] ?? null,
+        ];
+    }
+
+    /** Active, available (not sold, not booked) products of the source categories within the price range. */
+    private function matchedMoveProducts(array $filters)
+    {
+        $sourceIds = $filters['source_ids'];
+        if ($sourceIds->isEmpty()) {
+            return collect();
+        }
+
+        return Product::query()
+            ->where('status', 'active')
+            ->where(function ($q) use ($sourceIds) {
+                $q->whereIn('category_id', $sourceIds)
+                    ->orWhereIn('combo_category_id', $sourceIds)
+                    ->orWhereHas('categories', fn ($cq) => $cq->whereIn('categories.id', $sourceIds));
+            })
+            ->when($filters['min_price'] !== null, fn ($q) => $q->where('final_price', '>=', $filters['min_price']))
+            ->when($filters['max_price'] !== null, fn ($q) => $q->where('final_price', '<=', $filters['max_price']))
+            ->with(['sizes', 'images', 'categories'])
+            ->orderBy('product_code')
+            ->get()
+            ->filter(fn (Product $product) => $this->clientAvailability($product) === 'available')
+            ->values();
+    }
+
+    /** Fields of the new category on the merge and move-products pages. */
+    private function newCategoryRules(Request $request): array
+    {
+        $this->normalizeCollectionMode($request);
         $isOffer = $request->boolean('is_offer_category');
         $offerType = $request->input('offer_type');
-        $validated = $request->validate([
-            'category_ids' => ['required', 'array', 'min:1'],
-            'category_ids.*' => ['required', 'integer', 'distinct', 'exists:categories,id'],
+
+        return [
             'name' => 'required|string|max:255|unique:categories,name',
             'background_image' => 'nullable|image|mimes:jpeg,jpg,png,webp|max:12288',
             'text_color' => 'required|string|max:10',
@@ -55,7 +168,53 @@ class CategoryController extends Controller
             'minimum_purchase_required' => 'nullable|boolean',
             'minimum_purchase_count' => [$request->boolean('minimum_purchase_required') && !$isOffer ? 'required' : 'nullable', 'integer', 'min:1'],
             'show_in_collection' => 'nullable|boolean',
+            'collection_single_product' => 'nullable|boolean',
+            'notes' => 'nullable|string|max:1000',
+        ];
+    }
+
+    private function createCategoryFromRequest(Request $request, array $validated): Category
+    {
+        $isOffer = $request->boolean('is_offer_category');
+        $offerType = $request->input('offer_type');
+        $comboPrice = $isOffer && $offerType === 'combo'
+            ? ($request->filled('unit_offer_price') ? round((float) $request->input('unit_offer_price') * (int) $request->input('min_count'), 2) : (float) $request->input('combo_price'))
+            : null;
+        $deliveryMode = $isOffer ? $request->input('delivery_charge_mode', 'free') : 'master';
+        $category = Category::create([
+            'name' => $validated['name'], 'slug' => Str::slug($validated['name']),
+            'text_color' => $validated['text_color'], 'status' => $isOffer ? 'inactive' : ($request->input('status', 'active')),
+            'is_offer_category' => $isOffer, 'offer_type' => $isOffer ? $offerType : 'combo',
+            'is_combo_offer' => $isOffer && $offerType === 'combo',
+            'min_count' => $isOffer && $offerType === 'combo' ? $request->input('min_count') : null,
+            'combo_price' => $comboPrice,
+            'discount_value' => $isOffer && $offerType === 'discount' ? $request->input('discount_value') : null,
+            'discount_type' => $isOffer && $offerType === 'discount' ? $request->input('discount_type', 'percentage') : 'percentage',
+            'delivery_charge_mode' => $deliveryMode,
+            'delivery_charge' => $deliveryMode === 'custom' ? (float) $request->input('delivery_charge', 0) : 0,
+            'allow_pre_min_purchase' => $isOffer && $offerType === 'combo' && $request->boolean('allow_pre_min_purchase'),
+            'minimum_purchase_required' => !$isOffer && $request->boolean('minimum_purchase_required'),
+            'minimum_purchase_count' => !$isOffer && $request->boolean('minimum_purchase_required') ? $request->input('minimum_purchase_count') : null,
+            'show_in_collection' => $request->boolean('show_in_collection', true),
+            'collection_single_product' => $request->boolean('collection_single_product'),
+            'notes' => $validated['notes'] ?? null,
         ]);
+        if ($request->hasFile('background_image')) {
+            $path = ImageOptimizerService::optimizeAndStore($request->file('background_image'), 'categories', 'public');
+            $category->update(['background_image' => 'storage/' . $path]);
+        }
+
+        return $category;
+    }
+
+    public function mergeStore(Request $request)
+    {
+        $isOffer = $request->boolean('is_offer_category');
+        $offerType = $request->input('offer_type');
+        $validated = $request->validate([
+            'category_ids' => ['required', 'array', 'min:1'],
+            'category_ids.*' => ['required', 'integer', 'distinct', 'exists:categories,id'],
+        ] + $this->newCategoryRules($request));
 
         $sourceIds = collect($validated['category_ids'])->map(fn ($id) => (int) $id)->unique()->values();
         $sources = Category::whereIn('id', $sourceIds)->get();
@@ -68,32 +227,8 @@ class CategoryController extends Controller
             }
         }
 
-        DB::transaction(function () use ($request, $validated, $sourceIds, $sources, $isOffer, $offerType) {
-            $comboPrice = $isOffer && $offerType === 'combo'
-                ? ($request->filled('unit_offer_price') ? round((float) $request->input('unit_offer_price') * (int) $request->input('min_count'), 2) : (float) $request->input('combo_price'))
-                : null;
-            $deliveryMode = $isOffer ? $request->input('delivery_charge_mode', 'free') : 'master';
-            $category = Category::create([
-                'name' => $validated['name'], 'slug' => Str::slug($validated['name']),
-                'text_color' => $validated['text_color'], 'status' => $isOffer ? 'inactive' : ($request->input('status', 'active')),
-                'is_offer_category' => $isOffer, 'offer_type' => $isOffer ? $offerType : 'combo',
-                'is_combo_offer' => $isOffer && $offerType === 'combo',
-                'min_count' => $isOffer && $offerType === 'combo' ? $request->input('min_count') : null,
-                'combo_price' => $comboPrice,
-                'discount_value' => $isOffer && $offerType === 'discount' ? $request->input('discount_value') : null,
-                'discount_type' => $isOffer && $offerType === 'discount' ? $request->input('discount_type', 'percentage') : 'percentage',
-                'delivery_charge_mode' => $deliveryMode,
-                'delivery_charge' => $deliveryMode === 'custom' ? (float) $request->input('delivery_charge', 0) : 0,
-                'allow_pre_min_purchase' => $isOffer && $offerType === 'combo' && $request->boolean('allow_pre_min_purchase'),
-                'minimum_purchase_required' => !$isOffer && $request->boolean('minimum_purchase_required'),
-                'minimum_purchase_count' => !$isOffer && $request->boolean('minimum_purchase_required') ? $request->input('minimum_purchase_count') : null,
-                'show_in_collection' => $request->boolean('show_in_collection', true),
-            ]);
-            if ($request->hasFile('background_image')) {
-                $path = ImageOptimizerService::optimizeAndStore($request->file('background_image'), 'categories', 'public');
-                $category->update(['background_image' => 'storage/' . $path]);
-            }
-
+        DB::transaction(function () use ($request, $validated, $sourceIds, $sources) {
+            $category = $this->createCategoryFromRequest($request, $validated);
             $oldNames = $sources->pluck('name')->values()->all();
             $productIds = DB::table('products')->whereIn('category_id', $sourceIds)->orWhereIn('combo_category_id', $sourceIds)->pluck('id')
                 ->merge(DB::table('category_product')->whereIn('category_id', $sourceIds)->pluck('product_id'))->unique();

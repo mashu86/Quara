@@ -161,6 +161,7 @@ Route::prefix('admin')->name('admin.')->group(function () {
         Route::get('/district-offers/preview', [\App\Http\Controllers\Admin\DistrictOfferController::class, 'preview'])->name('district-offers.preview');
         Route::put('/district-offers/{district}', [\App\Http\Controllers\Admin\DistrictOfferController::class, 'update'])->name('district-offers.update');
         Route::get('/dashboard', [AdminDashboardController::class, 'index'])->name('dashboard');
+        Route::get('/available-products', [\App\Http\Controllers\Admin\AvailableProductsController::class, 'index'])->name('available-products.index');
         Route::post('/change-password', [AdminAuthController::class, 'changePassword'])->name('change-password');
 
         // Category Master

@@ -390,6 +390,11 @@
                         <i class="fa-solid fa-chart-line me-2 text-gold"></i> Dashboard
                     </a>
                 </li>
+                <li class="nav-item">
+                    <a href="{{ route('admin.available-products.index') }}" class="nav-link {{ request()->routeIs('admin.available-products.*') ? 'active' : '' }}">
+                        <i class="fa-solid fa-store me-2 text-success"></i> Available Products
+                    </a>
+                </li>
 
                 <li class="nav-item">
                     <a href="{{ route('luckywinner.index') }}" class="nav-link">
